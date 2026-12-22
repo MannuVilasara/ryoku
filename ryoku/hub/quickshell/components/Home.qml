@@ -336,6 +336,14 @@ Item {
             return I18n.tr("%1 on %2").replace("%1", name).replace("%2", distro);
         return name || distro;
     }
+    readonly property bool hasGpu2: !!SysInfo.sysGpu2 && SysInfo.sysGpu2 !== "-"
+    property int gpuIndex: 0
+    readonly property string activeGpu: root.hasGpu2 && root.gpuIndex === 1 ? SysInfo.sysGpu2 : SysInfo.sysGpu
+    function toggleGpu() {
+        if (root.hasGpu2)
+            root.gpuIndex = root.gpuIndex === 0 ? 1 : 0;
+    }
+
     // what stands still about this computer, as a datasheet; About has the table
     readonly property var datasheet: {
         var out = [];
@@ -345,7 +353,7 @@ Item {
         if (Settings.provider)
             out.push({ key: key("Window manager"), value: root.title(Settings.provider) });
         if (SysInfo.sysGpu && SysInfo.sysGpu !== "-")
-            out.push({ key: key("Graphics"), value: SysInfo.sysGpu });
+            out.push({ key: key("Graphics"), value: root.activeGpu, gpu: true });
         if (root.upFor)
             out.push({ key: key("Up for"), value: root.upFor });
         out.push({ key: key("Network"), value: root.network ? root.network : I18n.tr("Not connected") });
@@ -1001,14 +1009,50 @@ Item {
                         Column {
                             Repeater {
                                 model: root.datasheet
-                                delegate: Label {
+                                delegate: Item {
+                                    id: valueCell
                                     required property var modelData
+                                    readonly property bool switchable: !!modelData.gpu && root.hasGpu2 && !root.preview
                                     width: Math.max(0, column.width - sheetKeys.width - 2 * LithicTokens.space.s3 - Lithic.style.size.hairline)
                                     height: Lithic.type.detail.lineHeight + LithicTokens.space.s1
-                                    verticalAlignment: Text.AlignVCenter
-                                    text: modelData.value
-                                    typeRole: "detail"
-                                    inkRole: "fg"
+                                    activeFocusOnTab: valueCell.switchable
+                                    Accessible.role: valueCell.switchable ? Accessible.Button : Accessible.StaticText
+                                    Accessible.name: valueCell.switchable
+                                        ? I18n.tr("%1, switch graphics card").replace("%1", valueCell.modelData.value)
+                                        : valueCell.modelData.value
+                                    Keys.onReturnPressed: if (valueCell.switchable) root.toggleGpu()
+                                    Keys.onEnterPressed: if (valueCell.switchable) root.toggleGpu()
+                                    Keys.onSpacePressed: if (valueCell.switchable) root.toggleGpu()
+
+                                    HoverHandler {
+                                        id: valueHover
+                                        enabled: valueCell.switchable
+                                        cursorShape: Qt.PointingHandCursor
+                                    }
+                                    TapHandler {
+                                        enabled: valueCell.switchable
+                                        onTapped: root.toggleGpu()
+                                    }
+                                    Row {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        spacing: LithicTokens.space.s1
+                                        Label {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: Math.min(implicitWidth, Math.max(0, valueCell.width - (gpuSwitch.visible ? gpuSwitch.width + parent.spacing : 0)))
+                                            text: valueCell.modelData.value
+                                            typeRole: "detail"
+                                            inkRole: "fg"
+                                            elide: Text.ElideRight
+                                        }
+                                        Glyph {
+                                            id: gpuSwitch
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            visible: valueCell.switchable
+                                            name: "swap_horiz"
+                                            size: Lithic.type.detail.size
+                                            ink: valueHover.hovered || valueCell.activeFocus ? Lithic.fg : Lithic.fg3
+                                        }
+                                    }
                                 }
                             }
                         }
